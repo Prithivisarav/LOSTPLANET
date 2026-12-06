@@ -62,10 +62,10 @@ LP.LEVELS.prologue = {
   ],
   arena: { x1: 92, x2: 123, triggerX: 96, camTop: 4, camBottom: 22 },
   hints: [
-    { x: 11, y: 13.2, text: '← → / A D  move      Z / Space  jump (hold = higher)' },
-    { x: 11, y: 14, text: 'X / J  strike      ↑ or ↓ + strike  aims      C / Shift  dash' },
+    { x: 11, y: 13.2, text: '{left}  {right}  move      {jump}  jump (hold = higher)' },
+    { x: 11, y: 14, text: '{attack}  strike      {up} or {down} + strike  aims      {dash}  dash' },
     { x: 36.5, y: 14, text: 'Live wires below. Jump across the debris.' },
-    { x: 53.5, y: 14, text: '↑ / E at a med station: heal + save' },
+    { x: 53.5, y: 14, text: '{up} / {interact} at a med station: heal + save' },
     { x: 63.2, y: 17.3, text: 'Jump at a wall, jump again' },
     { x: 125, y: 13.3, text: 'Fused conduit ahead. Only an energy blade can cut it.' },
   ],

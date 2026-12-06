@@ -51,6 +51,17 @@ Between you and the escape pods stands the brig's enforcer: **The Warden**.
 | Mute | `M` |
 | Show hitboxes (debug) | `` ` `` |
 
+### Changing the controls
+Choose **Controls** on the title screen or the pause menu. Each action has two key slots:
+
+- Use `↑` `↓` to pick an action and `←` `→` to pick a slot.
+- Press `Enter`, then press the new key. `Esc` cancels.
+- `Backspace` clears a slot.
+
+If the new key already belongs to another action, the two actions swap keys, so no action is ever left without one. **Reset all to default** restores the original layout.
+
+Your controls are saved in the browser, separately from game progress, so starting a new game keeps them. The arrow keys, `Enter` and `Esc` always work in menus, so remapping can't lock you out. The in-game tutorial signs update to show your keys.
+
 ---
 
 ## ✨ Features in the Prologue
@@ -132,7 +143,7 @@ The tests use [Node.js](https://nodejs.org/) and run the real game code without 
 node tests/run-tests.js
 ```
 
-There are 27 tests. They cover movement, collision, combat, health, enemy telegraphs, hazards, checkpoints and saving, the animation system, the story flow and the full Warden fight.
+There are 33 tests. They cover movement, collision, combat, health, enemy telegraphs, hazards, checkpoints and saving, custom controls, the animation system, the story flow and the full Warden fight.
 
 ---
 

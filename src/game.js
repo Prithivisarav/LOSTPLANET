@@ -10,6 +10,7 @@
       this.hud = new LP.HUD();
       this.story = LP.STORY.prologue;
       this.screen = 'title'; this.screenT = 0; this.paused = false; this.debug = false;
+      this.menuIndex = 0; this.confirmErase = false; this.ctl = null; this.controlsFrom = 'title';
       this.acc = 0; this.last = 0; this.launchT = -1;
       this.save = LP.SaveSystem.load();
     }
@@ -43,34 +44,103 @@
       w.begin();
     }
 
+    // ---------------- menus ----------------
+    // Menus always accept the arrow keys / Enter / Esc as well as the player's own bindings,
+    // so remapping can never lock you out of the menus.
+    menuMove(inp, count) {
+      let d = 0;
+      if (inp.rawPressed('ArrowUp') || inp.wasPressed('up')) d = -1;
+      if (inp.rawPressed('ArrowDown') || inp.wasPressed('down')) d = 1;
+      if (d) { this.menuIndex = (this.menuIndex + d + count) % count; this.confirmErase = false; }
+    }
+    menuSelect(inp) { return inp.rawPressed('Enter') || inp.anyPressed('jump', 'attack', 'confirm'); }
+    menuBack(inp) { return inp.rawPressed('Escape') || inp.wasPressed('pause'); }
+    titleItems() { return this.save ? ['Continue', this.confirmErase ? 'Press again to erase save' : 'New game', 'Controls'] : ['Begin', 'Controls']; }
+    pauseItems() { return ['Resume', 'Controls', 'Quit to title', this.confirmErase ? 'Press again to erase save' : 'Erase save & restart']; }
+    goTitle(skipCrawl) {
+      this.screen = 'title'; this.screenT = skipCrawl ? 999 : 0; this.paused = false;
+      this.menuIndex = 0; this.confirmErase = false; this.save = LP.SaveSystem.load();
+    }
+    openControls(from) {
+      this.controlsFrom = from; this.screen = 'controls';
+      this.ctl = { row: 0, slot: 0, waiting: false, msg: '' };
+    }
+    closeControls() {
+      this.screen = this.controlsFrom === 'pause' ? 'play' : 'title';
+      this.menuIndex = this.controlsFrom === 'pause' ? 1 : this.titleItems().length - 1;
+    }
+
+    stepControls(inp) {
+      const c = this.ctl, acts = LP.Input.REBINDABLE, rows = acts.length + 2;
+      if (c.waiting) return;
+      if (inp.rawPressed('ArrowUp') || inp.wasPressed('up')) c.row = (c.row - 1 + rows) % rows;
+      if (inp.rawPressed('ArrowDown') || inp.wasPressed('down')) c.row = (c.row + 1) % rows;
+      if (inp.rawPressed('ArrowLeft') || inp.wasPressed('left')) c.slot = 0;
+      if (inp.rawPressed('ArrowRight') || inp.wasPressed('right')) c.slot = 1;
+      if (inp.rawPressed('Escape')) return this.closeControls();
+      const nameOf = (a) => (acts.find((x) => x[0] === a) || [a, a])[1];
+      if (c.row < acts.length && (inp.rawPressed('Backspace') || inp.rawPressed('Delete'))) {
+        c.msg = inp.clearKey(acts[c.row][0], c.slot) ? 'Key cleared.' : 'Every action needs at least one key.';
+      }
+      if (!this.menuSelect(inp)) return;
+      if (c.row === acts.length) { inp.resetBindings(); c.msg = 'All controls reset to default.'; return; }
+      if (c.row === acts.length + 1) return this.closeControls();
+      const [action, label] = acts[c.row];
+      c.waiting = true; c.msg = '';
+      inp.captureNext((code) => {
+        c.waiting = false;
+        if (code === 'Escape') { c.msg = 'Cancelled.'; return; }
+        const r = inp.bindKey(action, c.slot, code), key = LP.Input.keyName(code);
+        if (r.blocked) c.msg = `${key} is the only key for "${nameOf(r.blocked)}". Give that action another key first.`;
+        else if (r.swappedWith) c.msg = `${label} is now ${key}. "${nameOf(r.swappedWith)}" took the old key.`;
+        else c.msg = `${label} is now ${key}.`;
+      });
+    }
+
     step(dt) {
       const inp = this.input;
       this.screenT += dt;
-      if (inp.wasPressed('mute')) { LP.Audio.toggleMute(); inp.consume('mute'); }
-      if (inp.anyPressed('jump', 'attack', 'confirm', 'dash')) LP.Audio.unlock();
+      if (this.screen !== 'controls' && inp.wasPressed('mute')) { LP.Audio.toggleMute(); inp.consume('mute'); }
+      if (inp.anyPressed('jump', 'attack', 'confirm', 'dash') || inp.rawPressed('Enter')) LP.Audio.unlock();
+
+      if (this.screen === 'controls') { this.stepControls(inp); return inp.endFrame(); }
 
       if (this.screen === 'title') {
-        const n = this.story.intro.length, shown = Math.floor(this.screenT / 2.2) + 1;
-        if (inp.wasPressed('newgame')) { LP.SaveSystem.clear(); this.save = null; }
-        if (inp.anyPressed('confirm', 'jump', 'attack')) {
-          if (shown < n && !this.save) this.screenT = n * 2.2;   // skip the crawl
-          else { this.screen = 'play'; this.screenT = 0; this.newWorld(this.save); }
+        const crawlDone = this.screenT >= this.story.intro.length * 2.2 || this.save;
+        if (!crawlDone) { if (this.menuSelect(inp)) this.screenT = 999; return inp.endFrame(); }   // skip the crawl
+        const items = this.titleItems();
+        this.menuIndex = Math.min(this.menuIndex, items.length - 1);
+        this.menuMove(inp, items.length);
+        if (this.menuSelect(inp)) {
+          const item = items[this.menuIndex];
+          if (item === 'Continue' || item === 'Begin') { this.screen = 'play'; this.screenT = 0; this.paused = false; this.newWorld(this.save); }
+          else if (item === 'Controls') this.openControls('title');
+          else if (this.confirmErase) { LP.SaveSystem.clear(); this.goTitle(false); }
+          else this.confirmErase = true;
         }
         return inp.endFrame();
       }
       if (this.screen === 'ending') {
-        if (this.screenT > 2 && inp.anyPressed('confirm', 'jump', 'attack')) {
-          this.screen = 'title'; this.screenT = 0; this.save = LP.SaveSystem.load();
-        }
+        if (this.screenT > 2 && this.menuSelect(inp)) this.goTitle(false);
         return inp.endFrame();
       }
 
-      if (inp.wasPressed('pause')) { this.paused = !this.paused; inp.consume('pause'); }
-      if (inp.wasPressed('debug')) { this.debug = !this.debug; inp.consume('debug'); }
       if (this.paused) {
-        if (inp.wasPressed('newgame')) { LP.SaveSystem.clear(); this.save = null; this.paused = false; this.screen = 'title'; this.screenT = 0; }
+        const items = this.pauseItems();
+        this.menuMove(inp, items.length);
+        if (this.menuBack(inp)) this.paused = false;
+        else if (this.menuSelect(inp)) {
+          const item = items[this.menuIndex];
+          if (item === 'Resume') this.paused = false;
+          else if (item === 'Controls') this.openControls('pause');
+          else if (item === 'Quit to title') this.goTitle(true);
+          else if (this.confirmErase) { LP.SaveSystem.clear(); this.goTitle(false); }
+          else this.confirmErase = true;
+        }
         return inp.endFrame();
       }
+      if (inp.wasPressed('pause')) { this.paused = true; this.menuIndex = 0; this.confirmErase = false; return inp.endFrame(); }
+      if (inp.wasPressed('debug')) { this.debug = !this.debug; inp.consume('debug'); }
       const advanced = this.world.update(dt, inp);
       this.camera.follow(this.world.player, dt, this.world.level);
       this.hud.update(dt);
@@ -84,6 +154,7 @@
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (this.screen === 'title') return this.drawTitle(ctx);
       if (this.screen === 'ending') return this.drawEnding(ctx);
+      if (this.screen === 'controls') return this.drawControls(ctx);
 
       const w = this.world, lvl = w.level, cam = this.camera;
       this.drawBackground(ctx, cam);
@@ -143,7 +214,7 @@
       }
       for (const id in lvl.doors) this.drawDoor(ctx, lvl.doors[id]);
       ctx.font = '13px monospace'; ctx.fillStyle = 'rgba(201,211,224,0.55)';
-      for (const h of lvl.hints) ctx.fillText(h.text, h.x * T, h.y * T);
+      for (const h of lvl.hints) ctx.fillText(this.input.fill(h.text), h.x * T, h.y * T);
     }
 
     drawDoor(ctx, d) {
@@ -197,7 +268,8 @@
       const n = w.nearby;
       if (n && !w.dialogue.active && !w.player.dead) {
         ctx.fillStyle = '#f3e7d8'; ctx.font = '12px monospace'; ctx.textAlign = 'center';
-        ctx.fillText(n.kind === 'checkpoint' ? '▲ / E  REST' : '▲ / E  ' + n.label, n.x + n.w / 2, n.y - 12);
+        const k = (a) => LP.Input.keyName(this.input.keysFor(a)[0]);
+        ctx.fillText(`${k('up')} / ${k('interact')}  ` + (n.kind === 'checkpoint' ? 'REST' : n.label), n.x + n.w / 2, n.y - 12);
         ctx.textAlign = 'left';
       }
     }
@@ -213,14 +285,55 @@
       if (w.boss) ctx.fillText(w.boss.fsm.name, w.boss.x, w.boss.y - 30);
     }
 
+    drawMenu(ctx, items, y) {
+      ctx.textAlign = 'center'; ctx.font = '18px monospace';
+      items.forEach((it, i) => {
+        const sel = i === this.menuIndex;
+        ctx.fillStyle = sel ? (it.startsWith('Press again') ? '#ff6b6b' : '#7ef0ff') : '#8a97ab';
+        ctx.fillText(sel ? `▶  ${it}  ◀` : it, W / 2, y + i * 34);
+      });
+      ctx.textAlign = 'left';
+    }
+
     drawPause(ctx) {
       ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(0, 0, W, H);
-      ctx.textAlign = 'center'; ctx.fillStyle = '#f3e7d8'; ctx.font = 'bold 28px monospace'; ctx.fillText('PAUSED', W / 2, 120);
-      ctx.font = '15px monospace'; ctx.fillStyle = '#c9d3e0';
-      ['← → / A D ........ move', 'Z / Space ........ jump (hold for height)', 'X / J ............ strike (↑/↓ to aim, ↓ in air to bounce)',
-        'hold X ........... overcharge (needs Energy Blade)', 'C / Shift ........ dash', '↑ / E ............ rest / read / talk',
-        'M mute   ` debug boxes', '', 'Esc / P resume      N erase save + back to title']
-        .forEach((l, i) => ctx.fillText(l, W / 2, 180 + i * 28));
+      ctx.textAlign = 'center'; ctx.fillStyle = '#f3e7d8'; ctx.font = 'bold 28px monospace'; ctx.fillText('PAUSED', W / 2, 150);
+      this.drawMenu(ctx, this.pauseItems(), 220);
+      ctx.textAlign = 'center'; ctx.font = '13px monospace'; ctx.fillStyle = '#8a97ab';
+      ctx.fillText('↑ ↓ choose   ·   Enter select   ·   Esc resume', W / 2, H - 40);
+      ctx.textAlign = 'left';
+    }
+
+    drawControls(ctx) {
+      const c = this.ctl, inp = this.input, acts = LP.Input.REBINDABLE;
+      ctx.fillStyle = '#070a12'; ctx.fillRect(0, 0, W, H);
+      ctx.textAlign = 'center'; ctx.fillStyle = '#f3e7d8'; ctx.font = 'bold 26px monospace'; ctx.fillText('CONTROLS', W / 2, 46);
+      const x0 = 190, colW = 170, y0 = 84, rowH = 31;
+      ctx.font = '12px monospace'; ctx.fillStyle = '#8a97ab';
+      ctx.fillText('KEY 1', x0 + 300 + colW / 2, y0 - 6); ctx.fillText('KEY 2', x0 + 300 + colW + 20 + colW / 2, y0 - 6);
+      acts.forEach(([action, label], i) => {
+        const y = y0 + i * rowH, selRow = c.row === i;
+        if (selRow) { ctx.fillStyle = 'rgba(126,240,255,0.08)'; ctx.fillRect(x0 - 20, y, 620, rowH - 4); }
+        ctx.textAlign = 'left'; ctx.font = '16px monospace'; ctx.fillStyle = selRow ? '#f3e7d8' : '#c9d3e0';
+        ctx.fillText(label, x0, y + 19);
+        for (let s = 0; s < LP.Input.SLOTS; s++) {
+          const bx = x0 + 300 + s * (colW + 20), active = selRow && c.slot === s;
+          ctx.strokeStyle = active ? '#7ef0ff' : '#2f3a4c'; ctx.lineWidth = active ? 2 : 1;
+          ctx.strokeRect(bx, y + 2, colW, rowH - 8);
+          ctx.textAlign = 'center'; ctx.fillStyle = active && c.waiting ? '#ffd36b' : '#e6edf5';
+          ctx.fillText(active && c.waiting ? 'press a key…' : LP.Input.keyName(inp.keysFor(action)[s]), bx + colW / 2, y + 19);
+        }
+      });
+      ['Reset all to default', 'Back'].forEach((t, k) => {
+        const i = acts.length + k, y = y0 + i * rowH + 8;
+        ctx.textAlign = 'center'; ctx.font = '16px monospace';
+        ctx.fillStyle = c.row === i ? '#7ef0ff' : '#8a97ab';
+        ctx.fillText(c.row === i ? `▶  ${t}  ◀` : t, W / 2, y + 19);
+      });
+      ctx.textAlign = 'center'; ctx.font = '13px monospace';
+      ctx.fillStyle = '#ffd36b'; ctx.fillText(c.waiting ? 'Press the new key now. Esc cancels.' : c.msg, W / 2, H - 46);
+      ctx.fillStyle = '#8a97ab';
+      ctx.fillText('↑ ↓ choose action   ·   ← → choose key slot   ·   Enter change   ·   Backspace clear   ·   Esc back', W / 2, H - 20);
       ctx.textAlign = 'left';
     }
 
@@ -231,17 +344,21 @@
       ctx.fillStyle = '#f3e7d8'; ctx.font = 'bold 46px monospace'; ctx.fillText('THE LOST PLANET', W / 2, 90);
       ctx.fillStyle = '#ff8a3d'; ctx.font = '16px monospace'; ctx.fillText('PROLOGUE — PRISONER 071', W / 2, 120);
       const intro = this.story.intro, shown = Math.min(intro.length, Math.floor(this.screenT / 2.2) + 1);
-      ctx.font = '16px monospace';
-      let y = 180;
+      ctx.font = '15px monospace';
+      let y = 165;
       for (let i = 0; i < shown; i++) {
         ctx.fillStyle = `rgba(201,211,224,${Math.min(1, this.screenT / 2.2 - i + 0.5)})`;
-        for (const l of LP.wrapText(ctx, intro[i], 760)) { ctx.fillText(l, W / 2, y); y += 24; }
-        y += 6;
+        for (const l of LP.wrapText(ctx, intro[i], 820)) { ctx.fillText(l, W / 2, y); y += 21; }
+        y += 5;
       }
-      if (Math.floor(this.screenT * 2) % 2 === 0) {
-        ctx.fillStyle = '#7ef0ff'; ctx.font = '15px monospace';
-        const ready = shown >= intro.length || this.save;
-        ctx.fillText(this.save ? 'Enter / Z — continue        N — new game' : ready ? 'Press Enter / Z to begin' : 'Enter / Z to skip', W / 2, H - 30);
+      const ready = shown >= intro.length || this.save;
+      if (ready) {
+        const items = this.titleItems();
+        const boxH = items.length * 34 + 20, top = H - 12 - boxH;
+        ctx.fillStyle = 'rgba(5,7,13,0.85)'; ctx.fillRect(W / 2 - 200, top, 400, boxH);
+        this.drawMenu(ctx, items, top + 32);
+      } else if (Math.floor(this.screenT * 2) % 2 === 0) {
+        ctx.fillStyle = '#7ef0ff'; ctx.font = '15px monospace'; ctx.fillText('Enter to skip', W / 2, H - 30);
       }
       ctx.textAlign = 'left';
     }

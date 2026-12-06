@@ -288,5 +288,59 @@ test('reaching the escape pod plays the ending and completes the prologue', () =
   assert(done && w.flags.has('complete'), 'not completed');
 });
 
+console.log('Custom controls');
+function fakeKeyboard(input) {
+  const h = {}; input.attach({ addEventListener: (e, f) => { h[e] = f; } });
+  return {
+    down: (code) => h.keydown({ code, repeat: false, preventDefault() {} }),
+    up: (code) => h.keyup({ code, preventDefault() {} }),
+  };
+}
+test('rebinding a key that another action uses swaps them', () => {
+  const input = new LP.Input(); input.resetBindings();
+  const r = input.bindKey('jump', 0, 'KeyX');                 // KeyX was attack's
+  assert(r.swappedWith === 'attack', 'swapped with ' + r.swappedWith);
+  assert(input.keysFor('jump')[0] === 'KeyX' && input.keysFor('attack').includes('KeyZ'), JSON.stringify(input.bindings));
+  input.resetBindings();
+});
+test('new keys drive gameplay, old keys stop working', () => {
+  const input = new LP.Input(); input.resetBindings();
+  input.bindKey('jump', 0, 'KeyQ');
+  const kb = fakeKeyboard(input);
+  kb.down('KeyZ'); assert(!input.isDown('jump'), 'old key still jumps');
+  kb.down('KeyQ'); assert(input.isDown('jump'), 'new key does not jump');
+  input.resetBindings();
+});
+test('controls are saved and survive a reload; new game does not erase them', () => {
+  const input = new LP.Input(); input.resetBindings();
+  input.bindKey('dash', 1, 'KeyF');
+  LP.SaveSystem.clear();
+  const again = new LP.Input();
+  assert(again.keysFor('dash')[1] === 'KeyF', JSON.stringify(again.keysFor('dash')));
+  again.resetBindings();
+  assert(new LP.Input().keysFor('dash')[1] === 'ShiftLeft', 'reset not saved');
+});
+test('an action can never be left with no key', () => {
+  const input = new LP.Input(); input.resetBindings();
+  const r = input.bindKey('mute', 1, 'KeyE');                  // KeyE is interact's only key
+  assert(r.blocked === 'interact' && input.keysFor('interact')[0] === 'KeyE', 'interact lost its key');
+  assert(!input.clearKey('interact', 0), 'cleared the last key');
+  assert(input.clearKey('jump', 1) && input.keysFor('jump').length === 1, 'could not clear second key');
+  input.resetBindings();
+});
+test('the next key press can be captured for remapping', () => {
+  const input = new LP.Input(); input.resetBindings();
+  const kb = fakeKeyboard(input); let got = null;
+  input.captureNext((c) => { got = c; });
+  kb.down('KeyG');
+  assert(got === 'KeyG' && !input.isDown('jump'), 'capture failed');
+});
+test('on-screen hints show the current keys', () => {
+  const input = new LP.Input(); input.resetBindings();
+  input.bindKey('jump', 0, 'KeyQ');
+  assert(input.fill('{jump} to jump') === 'Q / Space to jump', input.fill('{jump} to jump'));
+  input.resetBindings();
+});
+
 console.log(`\n${passed} passed, ${failed} failed\n`);
 process.exit(failed ? 1 : 0);
