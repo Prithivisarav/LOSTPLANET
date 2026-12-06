@@ -1,4 +1,4 @@
-// Enemy AI — Security Drone: a malfunctioning ground unit.
+// Enemy AI — Security Drone: a malfunctioning robot dog (art: assets/animations/dogs.anim.js).
 // Patrols, spots you, TELEGRAPHS (eye flashes red, rears back), rams, then is open while recovering.
 (function () {
   const { approach, sign } = LP.util;
@@ -36,9 +36,11 @@
   };
 
   class Drone {
-    constructor(cx, bottom, world) {
+    constructor(cx, bottom, world, variant = 'basic') {
       this.w = 40; this.h = 28; this.world = world; this.spawn = { cx, bottom };
-      this.animator = new LP.Animator('drone');
+      this.variant = LP.DOG_ART && LP.DOG_ART[variant] ? variant : 'basic';
+      // Robot-dog sprite if available, otherwise the code-drawn placeholder.
+      this.animator = new LP.Animator(LP.DOG_ART ? 'dog_' + this.variant : 'drone');
       this.reset();
     }
     reset() {

@@ -227,6 +227,45 @@ test('missing clips fall back; re-registering swaps art live', () => {
   a.set('anticipate'); assert(a.clipName === 'anticipate', 'did not pick up swapped definition');
 });
 
+test('chapter boss sprite sheets are registered and match their image sizes', () => {
+  const ids = Object.keys(LP.BOSS_ART);
+  assert(ids.length === 6, 'expected 6 bosses, got ' + ids.length);
+  for (const id of ids) {
+    const def = LP.AnimationLibrary.get('boss_' + id), png = path.join(root, def.sheet);
+    assert(fs.existsSync(png), 'missing ' + def.sheet);
+    const buf = fs.readFileSync(png), w = buf.readUInt32BE(16), h = buf.readUInt32BE(20);
+    for (const c of ['idle', 'move', 'attack', 'hurt', 'death'].filter((n) => def.clips[n])) {
+      const clip = def.clips[c];
+      assert((clip.row + 1) * def.frameHeight <= h && clip.frames * def.frameWidth <= w, id + '.' + c + ' outside the sheet');
+    }
+    for (const need of ['idle', 'attack', 'hurt', 'death']) assert(def.clips[need], id + ' missing ' + need);
+    const a = new LP.Animator('boss_' + id); a.set('anticipate_charge'); assert(a.clipName === 'idle', id + ' fallback ' + a.clipName);
+  }
+});
+
+test('sprite gallery lists every character and each one can play all its animations', () => {
+  const list = LP.galleryEntries();
+  assert(list.length === 2 + Object.keys(LP.DOG_ART).length + Object.keys(LP.BOSS_ART).length, 'gallery has ' + list.length);
+  for (const g of list) {
+    const def = LP.AnimationLibrary.get(g.def), a = new LP.Animator(g.def);
+    for (const c of Object.keys(def.clips)) { a.set(c); a.update(0.5); assert(a.clipName === c, g.name + ' ' + c); }
+  }
+});
+
+test('prologue robots use the robot-dog sprites, one variant each', () => {
+  const w = new LP.World(LP.LEVELS.prologue, LP.STORY.prologue, {});
+  const v = w.enemies.map((e) => e.variant);
+  assert(v.join() === 'basic,scout,guard', v.join());
+  for (const e of w.enemies) {
+    const def = LP.AnimationLibrary.get(e.animator.defId), png = path.join(root, def.sheet);
+    assert(e.animator.defId === 'dog_' + e.variant && fs.existsSync(png), 'bad art for ' + e.variant);
+    const buf = fs.readFileSync(png), W = buf.readUInt32BE(16), H = buf.readUInt32BE(20);
+    for (const [name, c] of Object.entries(def.clips)) assert((c.row + 1) * def.frameHeight <= H && c.frames * def.frameWidth <= W, e.variant + '.' + name + ' outside sheet');
+  }
+  const a = new LP.Animator('dog_basic');
+  for (const st of ['move', 'anticipate', 'attack', 'recover', 'hurt', 'death']) { a.set(st); assert(a.clipName === st, st); }
+});
+
 console.log('Prologue level, story & The Warden');
 function prologue() {
   LP.SaveSystem.clear();
@@ -275,8 +314,9 @@ test('Warden: fight locks arena, telegraphs every attack, phases, drops the Ener
   while (!b.health.dead) b.takeHit(1);
   step(w, input, 60 * 3);
   assert(w.dialogue.active, 'no defeat dialogue'); finishDialogue(w, input);
-  assert(w.flags.has('bossDefeated') && w.level.doors.arenaR.open && w.orb, 'no reward / doors closed');
-  p.x = w.orb.x; p.y = w.orb.y; step(w, input, 1);
+  // The blade spawns where the Warden fell; if the player is standing there it is picked up at once.
+  assert(w.flags.has('bossDefeated') && w.level.doors.arenaR.open && (w.orb || w.abilities.has('energy_blade')), 'no reward / doors closed');
+  if (w.orb) { p.x = w.orb.x; p.y = w.orb.y; step(w, input, 1); }
   assert(w.abilities.has('energy_blade'), 'blade not unlocked');
   assert(LP.SaveSystem.load().abilities.includes('energy_blade'), 'blade not saved');
 });

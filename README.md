@@ -29,7 +29,7 @@ In the year **2291**, every inhabited world answers to the **Interplanetary Dire
 
 071 chose to live.
 
-Six days later, the prison transport **IRON MERCY** begins to fall apart. The crew is gone. The ship's dying AI, **MERCY**, unlocks your cell. Security drones have gone rogue, and a sealed crate in Cargo Hold C carries a symbol from a planet that **does not exist**.
+Six days later, the prison transport **IRON MERCY** begins to fall apart. The crew is gone. The ship's dying AI, **MERCY**, unlocks your cell. Robot security dogs have gone rogue, and a sealed crate in Cargo Hold C carries a symbol from a planet that **does not exist**.
 
 Between you and the escape pods stands the brig's enforcer: **The Warden**.
 
@@ -69,13 +69,14 @@ Your controls are saved in the browser, separately from game progress, so starti
 - **Responsive platforming:** variable-height jumps, coyote time, jump buffering, dash, wall slide and wall jump.
 - **Combat:** side, up and down strikes, bouncing off enemies, recoil, knockback and invincibility frames after a hit.
 - **Weapon upgrade:** start with weak shock cuffs. The Energy Blade adds reach, double damage and a charged slash.
-- **Enemy AI:** Security Drones patrol, flash a warning, ram you, then sit exposed while they recover.
+- **Enemy AI:** robot security dogs (Basic, Scout and Guard variants) patrol, flash a red **!** warning, ram you, then sit exposed while they recover.
 - **Boss: The Warden, in two phases**
   - *Phase 1:* Baton Rush (it stuns itself if it hits a wall) and Leap Slam (shock waves you must jump over).
   - *Phase 2 (Overdrive):* faster attacks, a double rush and an Arc Volley of shock bolts.
   - Every attack is telegraphed, so the fight rewards learning its patterns instead of button-mashing.
 - **Ability gating:** a fused conduit blocks the escape pods, and only the Energy Blade can cut it.
 - **Story:** an opening crawl, character dialogue, a hidden captain's log, a mysterious cargo crate and a closing Directorate transmission.
+- **Sprite gallery:** pick *Sprite gallery* on the title screen or pause menu to watch every animation of every character, including the chapter bosses that aren't in a level yet. Use `←` `→` to change character, `↑` `↓` to change animation and `Enter` to flip direction.
 - **Hazards and checkpoints:** live wires send you back to safe ground. Med Stations heal you and save your progress.
 
 ---
@@ -101,7 +102,7 @@ src/
   entities/
     player.js                  player movement
     combat.js                  player combat
-    drone.js                   Security Drone AI
+    drone.js                   security robot (robot dog) AI
     warden.js                  The Warden boss AI + phases
     projectile.js              shock waves and bolts
   levels/prologue.js           level layout
@@ -113,13 +114,20 @@ assets/
   animations/*.anim.js         animation definitions per character
   sprites/                     put sprite sheets here
 tests/run-tests.js             automated tests
+tools/slice_prisoner.py        rebuilds the prisoner sprite sheet from the source image
+tools/slice_bosses.py          rebuilds the six chapter-boss sprite sheets
+tools/slice_dogs.py            rebuilds the four robot-dog sprite sheets
 ```
 
 ---
 
 ## 🎨 Adding Real Artwork
 
-The game uses placeholder shapes for now. Gameplay code never draws anything itself. It only reports a state such as `run`, `wall_slide` or `anticipate_charge`, so art can be swapped without touching gameplay.
+**Prisoner 071 now uses real sprites** (`assets/sprites/prisoner.png`): idle, run, jump, fall, land, dash, wall slide, melee and hurt. **The prologue's security robots are robot dogs** (`assets/sprites/dogs/`): Basic, Scout and Guard variants, plus a heavy Hound for later. The Warden and the up/down strike poses still use placeholder shapes.
+
+**Chapter boss art is ready** (`assets/sprites/bosses/`): The Stalker, The Bone Crawler, The Void Wraith, The Abyss Worm, The Corrupted Knight and The Devourer. Each has idle, move, attack, hurt and death animations registered as `boss_<id>` in `assets/animations/bosses.anim.js` (cut from `assets/sprites/source/bosses-showcase.png` by `tools/slice_bosses.py`). They'll be wired up as each chapter's boss is built. The sheet was cut from the showcase image in `assets/sprites/source/` by `tools/slice_prisoner.py`.
+
+Gameplay code never draws anything itself. It only reports a state such as `run`, `wall_slide` or `anticipate_charge`, so art can be swapped without touching gameplay.
 
 1. Put a sprite sheet in `assets/sprites/` (for example `player.png`).
 2. Open `assets/animations/player.anim.js` and uncomment the `sheet` line.
@@ -143,7 +151,7 @@ The tests use [Node.js](https://nodejs.org/) and run the real game code without 
 node tests/run-tests.js
 ```
 
-There are 33 tests. They cover movement, collision, combat, health, enemy telegraphs, hazards, checkpoints and saving, custom controls, the animation system, the story flow and the full Warden fight.
+There are 36 tests. They cover movement, collision, combat, health, enemy telegraphs, hazards, checkpoints and saving, custom controls, the animation system, the story flow and the full Warden fight.
 
 ---
 

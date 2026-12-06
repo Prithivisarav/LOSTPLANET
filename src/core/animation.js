@@ -93,11 +93,15 @@
       if (img && img.complete && img.naturalWidth && clip.row != null) {
         const fw = def.frameWidth, fh = def.frameHeight;
         const ax = def.anchor ? def.anchor.x : fw / 2, ay = def.anchor ? def.anchor.y : fh;
+        ctx.save();
+        if (clip.flip) ctx.scale(-1, 1);            // art drawn facing the other way
         if (e.flash > 0) ctx.filter = 'brightness(3)';
         ctx.drawImage(img, ((clip.col || 0) + this.frame) * fw, clip.row * fh, fw, fh, -ax, -ay, fw, fh);
+        ctx.restore();
       } else if (def.placeholder) {
         def.placeholder(ctx, e, this);
       }
+      if (def.overlay) def.overlay(ctx, e, this);  // extra effects drawn on top in both modes
       ctx.restore();
     }
   }

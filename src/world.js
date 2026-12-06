@@ -34,7 +34,7 @@
       const start = this.respawnPoint();
       this.player = new LP.Player(start.x, start.y, this.abilities);
 
-      this.enemies = lvl.spawnsOf('drone').map((s) => { const f = lvl.footOf(s); return new LP.Drone(f.x, f.y, this); });
+      this.enemies = lvl.spawnsOf('drone').map((s) => { const f = lvl.footOf(s); return new LP.Drone(f.x, f.y, this, s.variant); });
       const bs = lvl.spawnsOf('boss')[0];
       this.boss = bs && !this.flags.has('bossDefeated') ? new LP.Warden(lvl.footOf(bs).x, lvl.footOf(bs).y, this) : null;
       if (this.flags.has('bossDefeated') && !this.abilities.has('energy_blade')) this.spawnOrb(lvl.footOf(bs).x, lvl.footOf(bs).y);

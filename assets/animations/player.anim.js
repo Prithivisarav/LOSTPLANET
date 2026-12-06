@@ -1,26 +1,41 @@
 // Player (Prisoner 071) animation set.
-// TO USE REAL ART: uncomment the sheet lines and give each clip a `row` (and `col` if the
-// clip doesn't start at column 0). The placeholder below keeps working for any clip
-// without a row, so you can swap art in one animation at a time.
+// Sprite sheet: assets/sprites/prisoner.png — 104×65 frames, one animation per row:
+//   0 idle(4) 1 run(8) 2 jump(5) 3 fall(3) 4 dash(3) 5 hurt(3) 6 wall slide(3) 7 melee(4)
+// Clips with a `row` use the sheet; clips without one use the code-drawn placeholder below.
+// To rebuild the sheet from a new source image: tools/slice_prisoner.py (see its header).
 LP.AnimationLibrary.register('player', {
-  // sheet: 'assets/sprites/player.png', frameWidth: 64, frameHeight: 64, anchor: { x: 32, y: 64 },
+  sheet: 'assets/sprites/prisoner.png', frameWidth: 104, frameHeight: 65, anchor: { x: 52, y: 65 },
   clips: {
-    idle: { frames: 4, fps: 5, loop: true },
-    run: { frames: 6, fps: 12, loop: true },
-    jump: { frames: 2, fps: 10 },
-    fall: { frames: 2, fps: 8, loop: true },
-    land: { frames: 2, fps: 20 },
-    dash: { frames: 3, fps: 20 },
-    wall_slide: { frames: 2, fps: 6, loop: true },
-    wall_jump: { frames: 2, fps: 12 },
-    attack: { frames: 3, fps: 14 },
-    attack_up: { frames: 3, fps: 14 },
-    attack_down: { frames: 3, fps: 14 },
-    attack_charged: { frames: 4, fps: 12 },
-    hurt: { frames: 2, fps: 10 },
-    death: { frames: 6, fps: 6 },
-    interact: { frames: 4, fps: 8 },
-    ability: { frames: 6, fps: 5 },
+    idle: { row: 0, frames: 4, fps: 6, loop: true },
+    run: { row: 1, frames: 8, fps: 14, loop: true },
+    jump: { row: 2, col: 2, frames: 3, fps: 10 },        // airborne part of the jump row
+    fall: { row: 3, frames: 3, fps: 8, loop: true },
+    land: { row: 2, col: 0, frames: 2, fps: 20 },        // crouch frames from the jump row
+    dash: { row: 4, frames: 2, fps: 14, loop: true },    // 3rd dash frame fires a gun — not used yet
+    wall_slide: { row: 6, frames: 3, fps: 6, loop: true, flip: true }, // art faces the wall
+    wall_jump: { row: 2, col: 2, frames: 3, fps: 12 },
+    attack: { row: 7, frames: 4, fps: 18 },
+    // No dedicated up/down art yet: reuse the melee row (the strike arc shows the direction).
+    attack_up: { row: 7, col: 1, frames: 2, fps: 12 },
+    attack_down: { row: 7, col: 1, frames: 2, fps: 12 },
+    attack_charged: { row: 7, frames: 4, fps: 12 },
+    hurt: { row: 5, col: 1, frames: 2, fps: 10, loop: true },
+    death: { row: 5, col: 1, frames: 2, fps: 4 },
+    interact: { row: 0, frames: 1, fps: 1 },
+    ability: { row: 0, col: 2, frames: 2, fps: 6, loop: true },
+  },
+
+  // Drawn on top of the sprite or placeholder: overcharge ring + ability glow.
+  overlay(ctx, e, a) {
+    const H = e.h, charge = e.combat ? e.combat.chargeRatio : 0;
+    if (charge > 0) {
+      ctx.strokeStyle = charge >= 1 ? '#ffd36b' : `rgba(255,211,107,${charge})`;
+      ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, -H / 2, 20 + 10 * charge, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (a.clipName === 'ability' || a.clipName === 'interact') {
+      ctx.fillStyle = `rgba(40,224,255,${0.15 + 0.1 * Math.sin(a.time * 20)})`;
+      ctx.beginPath(); ctx.arc(0, -H / 2, 36, 0, Math.PI * 2); ctx.fill();
+    }
   },
 
   // Placeholder: origin is bottom-centre, +x is the facing direction.
@@ -49,11 +64,6 @@ LP.AnimationLibrary.register('player', {
     ctx.transform(1, 0, -lean, 1, 0, 0);
     ctx.scale(sx, sy);
     if (glow) { ctx.fillStyle = `rgba(40,224,255,${0.25 * glow})`; ctx.beginPath(); ctx.arc(0, -H / 2, 34, 0, Math.PI * 2); ctx.fill(); }
-    const charge = e.combat ? e.combat.chargeRatio : 0;
-    if (charge > 0) {
-      ctx.strokeStyle = charge >= 1 ? '#ffd36b' : `rgba(255,211,107,${charge})`;
-      ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, -H / 2, 18 + 10 * charge, 0, Math.PI * 2); ctx.stroke();
-    }
     // jumpsuit
     ctx.fillStyle = e.hurtTimer > 0 ? '#ff6b6b' : '#d8692c';
     ctx.beginPath(); ctx.roundRect(-W / 2, -H + 14, W, H - 14, 5); ctx.fill();

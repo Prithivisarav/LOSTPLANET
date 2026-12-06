@@ -23,7 +23,7 @@ LP.STORY.prologue = {
       { who: 'MERCY', text: 'Prisoner 071, you are outside your cell. Please remain calm while the ship destroys itself.' },
     ],
     drones_warning: [
-      { who: 'MERCY', text: 'Warning: security drones have lost their command link. They will treat every moving body as an escapee.' },
+      { who: 'MERCY', text: 'Warning: the robotic security dogs have lost their command link. They will treat every moving body as an escapee.' },
       { who: '071', text: 'Then I move faster than they do. The shock cuffs will have to do.' },
     ],
     captain_log: [

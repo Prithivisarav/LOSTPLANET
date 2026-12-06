@@ -2,6 +2,18 @@
 (function () {
   const { VIEW_W: W, VIEW_H: H, STEP, MAX_STEPS } = LP.CONFIG;
 
+  // Everything shown in the Sprite Gallery. Any boss added to LP.BOSS_ART appears automatically.
+  LP.galleryEntries = () => [
+    { def: 'player', name: 'Prisoner 071', note: 'You', w: 24, h: 44 },
+    ...Object.keys(LP.DOG_ART || {}).map((v) => ({
+      def: 'dog_' + v, name: LP.DOG_ART[v].name, note: v === 'hound' ? 'Robot dog · not used yet' : 'Prologue security robot', w: 40, h: 28,
+    })),
+    { def: 'warden', name: 'The Warden', note: 'Prologue boss · placeholder art', w: 80, h: 84 },
+    ...Object.keys(LP.BOSS_ART || {}).map((id) => ({
+      def: 'boss_' + id, name: LP.BOSS_ART[id].name, note: 'Chapter boss · coming in a later chapter', w: 40, h: 40,
+    })),
+  ];
+
   class Game {
     constructor(canvas) {
       this.canvas = canvas; this.ctx = canvas.getContext('2d');
@@ -55,8 +67,40 @@
     }
     menuSelect(inp) { return inp.rawPressed('Enter') || inp.anyPressed('jump', 'attack', 'confirm'); }
     menuBack(inp) { return inp.rawPressed('Escape') || inp.wasPressed('pause'); }
-    titleItems() { return this.save ? ['Continue', this.confirmErase ? 'Press again to erase save' : 'New game', 'Controls'] : ['Begin', 'Controls']; }
-    pauseItems() { return ['Resume', 'Controls', 'Quit to title', this.confirmErase ? 'Press again to erase save' : 'Erase save & restart']; }
+    titleItems() { return this.save ? ['Continue', this.confirmErase ? 'Press again to erase save' : 'New game', 'Sprite gallery', 'Controls'] : ['Begin', 'Sprite gallery', 'Controls']; }
+    pauseItems() { return ['Resume', 'Controls', 'Sprite gallery', 'Quit to title', this.confirmErase ? 'Press again to erase save' : 'Erase save & restart']; }
+
+    // ---------------- sprite gallery ----------------
+    openGallery(from) {
+      this.galleryFrom = from; this.screen = 'gallery';
+      this.gal = { index: 0, clip: 0, facing: 1, hold: 0, animator: null };
+      this.galleryPick(0, 0);
+    }
+    closeGallery() {
+      this.screen = this.galleryFrom === 'pause' ? 'play' : 'title';
+      const items = this.galleryFrom === 'pause' ? this.pauseItems() : this.titleItems();
+      this.menuIndex = items.indexOf('Sprite gallery');
+    }
+    galleryPick(index, clip) {
+      const list = LP.galleryEntries(), g = this.gal;
+      g.index = (index + list.length) % list.length;
+      const clips = Object.keys(LP.AnimationLibrary.get(list[g.index].def).clips);
+      g.clip = (clip + clips.length) % clips.length;
+      g.animator = new LP.Animator(list[g.index].def);
+      g.animator.set(clips[g.clip]); g.hold = 0;
+    }
+    stepGallery(inp, dt) {
+      const g = this.gal;
+      if (inp.rawPressed('Escape') || inp.wasPressed('pause')) return this.closeGallery();
+      if (inp.rawPressed('ArrowRight') || inp.wasPressed('right')) this.galleryPick(g.index + 1, 0);
+      else if (inp.rawPressed('ArrowLeft') || inp.wasPressed('left')) this.galleryPick(g.index - 1, 0);
+      else if (inp.rawPressed('ArrowDown') || inp.wasPressed('down')) this.galleryPick(g.index, g.clip + 1);
+      else if (inp.rawPressed('ArrowUp') || inp.wasPressed('up')) this.galleryPick(g.index, g.clip - 1);
+      if (this.menuSelect(inp)) g.facing *= -1;
+      g.animator.update(dt);
+      // Replay one-shot animations after a short pause so they can be watched again.
+      if (g.animator.finished && (g.hold += dt) > 0.7) { const s = g.animator.state; g.animator.state = null; g.animator.set(s); g.hold = 0; }
+    }
     goTitle(skipCrawl) {
       this.screen = 'title'; this.screenT = skipCrawl ? 999 : 0; this.paused = false;
       this.menuIndex = 0; this.confirmErase = false; this.save = LP.SaveSystem.load();
@@ -104,6 +148,7 @@
       if (inp.anyPressed('jump', 'attack', 'confirm', 'dash') || inp.rawPressed('Enter')) LP.Audio.unlock();
 
       if (this.screen === 'controls') { this.stepControls(inp); return inp.endFrame(); }
+      if (this.screen === 'gallery') { this.stepGallery(inp, dt); return inp.endFrame(); }
 
       if (this.screen === 'title') {
         const crawlDone = this.screenT >= this.story.intro.length * 2.2 || this.save;
@@ -115,6 +160,7 @@
           const item = items[this.menuIndex];
           if (item === 'Continue' || item === 'Begin') { this.screen = 'play'; this.screenT = 0; this.paused = false; this.newWorld(this.save); }
           else if (item === 'Controls') this.openControls('title');
+          else if (item === 'Sprite gallery') this.openGallery('title');
           else if (this.confirmErase) { LP.SaveSystem.clear(); this.goTitle(false); }
           else this.confirmErase = true;
         }
@@ -133,6 +179,7 @@
           const item = items[this.menuIndex];
           if (item === 'Resume') this.paused = false;
           else if (item === 'Controls') this.openControls('pause');
+          else if (item === 'Sprite gallery') this.openGallery('pause');
           else if (item === 'Quit to title') this.goTitle(true);
           else if (this.confirmErase) { LP.SaveSystem.clear(); this.goTitle(false); }
           else this.confirmErase = true;
@@ -155,6 +202,7 @@
       if (this.screen === 'title') return this.drawTitle(ctx);
       if (this.screen === 'ending') return this.drawEnding(ctx);
       if (this.screen === 'controls') return this.drawControls(ctx);
+      if (this.screen === 'gallery') return this.drawGallery(ctx);
 
       const w = this.world, lvl = w.level, cam = this.camera;
       this.drawBackground(ctx, cam);
@@ -334,6 +382,53 @@
       ctx.fillStyle = '#ffd36b'; ctx.fillText(c.waiting ? 'Press the new key now. Esc cancels.' : c.msg, W / 2, H - 46);
       ctx.fillStyle = '#8a97ab';
       ctx.fillText('↑ ↓ choose action   ·   ← → choose key slot   ·   Enter change   ·   Backspace clear   ·   Esc back', W / 2, H - 20);
+      ctx.textAlign = 'left';
+    }
+
+    drawGallery(ctx) {
+      const g = this.gal, list = LP.galleryEntries(), entry = list[g.index];
+      const def = LP.AnimationLibrary.get(entry.def), clips = Object.keys(def.clips), a = g.animator;
+      ctx.fillStyle = '#070a12'; ctx.fillRect(0, 0, W, H);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#f3e7d8'; ctx.font = 'bold 26px monospace'; ctx.fillText('SPRITE GALLERY', W / 2, 42);
+      ctx.fillStyle = '#7ef0ff'; ctx.font = 'bold 20px monospace'; ctx.fillText(`◀  ${entry.name}  ▶`, W / 2, 80);
+      ctx.fillStyle = '#8a97ab'; ctx.font = '13px monospace'; ctx.fillText(`${entry.note}   ·   ${g.index + 1} / ${list.length}`, W / 2, 102);
+
+      // stage
+      const sx = 40, sy = 120, sw = 640, sh = 340, floorY = sy + sh - 30;
+      ctx.fillStyle = '#0e1420'; ctx.fillRect(sx, sy, sw, sh);
+      ctx.strokeStyle = '#2f3a4c'; ctx.strokeRect(sx, sy, sw, sh);
+      ctx.fillStyle = '#2a3140'; ctx.fillRect(sx, floorY, sw, 2);
+      const img = def._image, hasArt = !!(img && img.complete && img.naturalWidth && def.clips[a.clipName].row != null);
+      const vw = hasArt ? def.frameWidth : entry.w * 2, vh = hasArt ? def.frameHeight : entry.h * 1.6;
+      let s = Math.min((sw - 40) / vw, (sh - 60) / vh, 5);
+      if (s >= 1) s = Math.floor(s);
+      const e = {
+        x: -entry.w / 2, y: -entry.h, w: entry.w, h: entry.h, facing: g.facing, flash: 0, phase: 1, renderAlpha: 1,
+        hurtTimer: a.clipName === 'hurt' ? 1 : 0, abilities: new LP.Abilities(['energy_blade']),
+        combat: { chargeRatio: a.clipName === 'attack_charged' ? 1 : 0 },
+      };
+      ctx.save();
+      ctx.beginPath(); ctx.rect(sx, sy, sw, sh); ctx.clip();
+      ctx.translate(sx + sw / 2, floorY); ctx.scale(s, s);
+      ctx.imageSmoothingEnabled = false;
+      a.draw(ctx, e);
+      ctx.restore();
+      ctx.fillStyle = '#8a97ab'; ctx.font = '12px monospace'; ctx.textAlign = 'left';
+      ctx.fillText(hasArt ? `sprite sheet · ${def.frameWidth}×${def.frameHeight} px frames · shown ×${+s.toFixed(2)}` : 'placeholder art (drawn in code)', sx + 10, sy + sh - 10);
+
+      // animation list
+      const lx = 710, ly = 128;
+      ctx.fillStyle = '#8a97ab'; ctx.font = '12px monospace'; ctx.fillText('ANIMATIONS', lx, ly);
+      clips.forEach((c, i) => {
+        const sel = i === g.clip, clip = def.clips[c];
+        ctx.fillStyle = sel ? '#7ef0ff' : '#c9d3e0'; ctx.font = (sel ? 'bold ' : '') + '14px monospace';
+        ctx.fillText((sel ? '▶ ' : '  ') + c.replace(/_/g, ' '), lx, ly + 24 + i * 20);
+        if (sel) { ctx.fillStyle = '#8a97ab'; ctx.font = '12px monospace'; ctx.fillText(`${a.frame + 1}/${clip.frames || 1}`, lx + 190, ly + 24 + i * 20); }
+      });
+
+      ctx.textAlign = 'center'; ctx.fillStyle = '#8a97ab'; ctx.font = '13px monospace';
+      ctx.fillText('← → character   ·   ↑ ↓ animation   ·   Enter flip   ·   Esc back', W / 2, H - 22);
       ctx.textAlign = 'left';
     }
 
