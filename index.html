@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Lost Planet — Prologue</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+    body { display: flex; align-items: center; justify-content: center; }
+    canvas { width: min(100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9; background: #05070d; }
+  </style>
+</head>
+<body>
+  <canvas id="game" width="960" height="540"></canvas>
+
+  <!-- core systems -->
+  <script src="src/core/namespace.js"></script>
+  <script src="src/core/input.js"></script>
+  <script src="src/core/stateMachine.js"></script>
+  <script src="src/core/collision.js"></script>
+  <script src="src/core/camera.js"></script>
+  <script src="src/core/health.js"></script>
+  <script src="src/core/abilities.js"></script>
+  <script src="src/core/save.js"></script>
+  <script src="src/core/audio.js"></script>
+  <script src="src/core/animation.js"></script>
+  <script src="src/core/level.js"></script>
+  <script src="src/core/effects.js"></script>
+  <script src="src/core/dialogue.js"></script>
+  <!-- animation sets (swap art here) -->
+  <script src="assets/animations/player.anim.js"></script>
+  <script src="assets/animations/drone.anim.js"></script>
+  <script src="assets/animations/warden.anim.js"></script>
+  <!-- entities -->
+  <script src="src/entities/combat.js"></script>
+  <script src="src/entities/player.js"></script>
+  <script src="src/entities/projectile.js"></script>
+  <script src="src/entities/drone.js"></script>
+  <script src="src/entities/warden.js"></script>
+  <!-- content -->
+  <script src="src/levels/prologue.js"></script>
+  <script src="src/story/prologue-script.js"></script>
+  <!-- world, UI, loop -->
+  <script src="src/world.js"></script>
+  <script src="src/ui/hud.js"></script>
+  <script src="src/game.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>

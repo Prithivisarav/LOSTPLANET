@@ -1,0 +1,292 @@
+// Headless tests: loads every game script (same order as index.html) into a Node VM
+// and drives the simulation with a fake keyboard. Run: node tests/run-tests.js
+const vm = require('vm'), fs = require('fs'), path = require('path');
+const root = path.join(__dirname, '..');
+
+function loadGame() {
+  const store = {};
+  const ctx = {
+    console, Math, JSON, Date, Set, Map, Object, Array, Error,
+    localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]).filter((s) => !s.endsWith('main.js'));
+  for (const s of scripts) vm.runInContext(fs.readFileSync(path.join(root, s), 'utf8'), ctx, { filename: s });
+  return ctx.LP;
+}
+
+const LP = loadGame();
+const DT = LP.CONFIG.STEP, T = LP.CONFIG.TILE;
+let passed = 0, failed = 0;
+function test(name, fn) {
+  try { fn(); passed++; console.log('  ✓ ' + name); }
+  catch (e) { failed++; console.log('  ✗ ' + name + '\n      ' + e.message); }
+}
+function assert(cond, msg) { if (!cond) throw new Error(msg || 'assertion failed'); }
+
+// A small test room: floor top at y=384, a tall wall at x=640, live wires, a one-way platform.
+const ROOM = {
+  id: 'test', name: 'TEST', width: 40, height: 15,
+  tiles: [['#', 0, 0, 40, 1], ['#', 0, 0, 1, 15], ['#', 39, 0, 1, 15], ['#', 0, 12, 40, 3],
+    ['#', 20, 4, 1, 8], ['S', 26, 4, 1, 8], ['^', 30, 11, 3, 1], ['=', 10, 8, 3, 1]],
+  spawns: [{ type: 'player', x: 3, y: 11 }, { type: 'checkpoint', id: 't1', x: 6, y: 11, label: 'MED' }],
+};
+const STORY = { scripts: {}, barks: {} };
+const FLOOR = 12 * T;
+
+function room(abilities) {
+  const w = new LP.World(ROOM, STORY, { abilities: abilities || LP.START_ABILITIES });
+  const input = new LP.Input();
+  return { w, input, p: w.player };
+}
+function step(w, input, n = 1, each) {
+  for (let i = 0; i < n; i++) { if (w.update(DT, input) !== false) input.endFrame(); if (each) each(i); }
+}
+function settle(w, input) { step(w, input, 40); }
+
+console.log('\nTHE LOST PLANET — prologue tests\n');
+
+console.log('Movement');
+test('player falls and lands on the floor', () => {
+  const { w, input, p } = room(); settle(w, input);
+  assert(p.onGround, 'not grounded'); assert(Math.abs(p.y + p.h - FLOOR) < 0.01, 'feet at ' + (p.y + p.h));
+});
+test('running accelerates to top speed', () => {
+  const { w, input, p } = room(); settle(w, input);
+  const x0 = p.x; input.press('right'); step(w, input, 30);
+  assert(Math.abs(p.vx - LP.PLAYER_TUNING.RUN) < 1, 'vx ' + p.vx); assert(p.x > x0 + 80, 'moved ' + (p.x - x0));
+});
+function jumpRise(holdFrames) {
+  const { w, input, p } = room(); settle(w, input);
+  const y0 = p.y; let minY = p.y;
+  input.press('jump');
+  step(w, input, 70, (i) => { if (i === holdFrames) input.release('jump'); minY = Math.min(minY, p.y); });
+  return y0 - minY;
+}
+test('holding jump rises ~144px', () => { const r = jumpRise(999); assert(r > 135 && r < 155, 'rise ' + r); });
+test('tapping jump gives a short hop', () => { const r = jumpRise(2); assert(r < 70, 'rise ' + r); });
+test('jump pressed just before landing is buffered', () => {
+  const { w, input, p } = room(); settle(w, input);
+  p.y = FLOOR - p.h - 10; p.vy = 0; p.onGround = false; p.coyote = 0;
+  input.press('jump');
+  let landed = false, jumped = false;
+  step(w, input, 20, () => { if (p.onGround) landed = true; if (landed && p.vy < -500) jumped = true; });
+  assert(jumped, 'buffered jump did not fire');
+});
+test('dash covers distance, has cooldown, once per air time', () => {
+  const { w, input, p } = room(); settle(w, input);
+  const x0 = p.x; input.press('dash'); step(w, input, 10);
+  assert(p.x - x0 > 100, 'dash distance ' + (p.x - x0));
+  input.release('dash'); input.press('dash'); step(w, input, 1);
+  assert(p.dashTimer <= 0, 'dashed during cooldown');
+  input.release('dash');
+  p.x = 3 * T; p.y = 100; p.vy = 0; p.onGround = false; p.dashCd = 0; step(w, input, 1);
+  input.press('dash'); step(w, input, 30); input.release('dash');
+  assert(!p.canDash, 'air dash should be spent');
+  p.dashCd = 0; input.press('dash'); step(w, input, 1);
+  assert(p.dashTimer <= 0, 'second air dash happened');
+});
+test('wall slide caps fall speed; wall jump pushes away', () => {
+  const { w, input, p } = room(); settle(w, input);
+  p.x = 20 * T - p.w; p.y = 150; p.vy = 0; p.onGround = false;
+  input.press('right'); step(w, input, 20);
+  assert(p.wallSliding, 'not wall sliding'); assert(p.vy <= LP.PLAYER_TUNING.WALL_SLIDE_MAX + 0.01, 'vy ' + p.vy);
+  assert(p.animator.state === 'wall_slide', 'anim ' + p.animator.state);
+  input.press('jump'); step(w, input, 1);
+  assert(p.vx < 0 && p.vy < 0, `wall jump vx ${p.vx} vy ${p.vy}`);
+});
+test('smooth (S) walls cannot be wall-jumped', () => {
+  const { w, input, p } = room(); settle(w, input);
+  p.x = 26 * T - p.w; p.y = 150; p.vy = 0; p.onGround = false;
+  input.press('right'); step(w, input, 10);
+  assert(!p.wallSliding && p.wallDir === 0, 'gripped a smooth wall');
+});
+test('one-way platform: jump up through it and land on top', () => {
+  const { w, input, p } = room(); settle(w, input);
+  p.x = 11 * T; input.press('jump'); step(w, input, 70);
+  assert(p.onGround && Math.abs(p.y + p.h - 8 * T) < 0.01, 'feet at ' + (p.y + p.h));
+});
+test('random input fuzz never leaves the player inside a wall', () => {
+  const { w, input, p } = room(); const lvl = w.level;
+  const acts = ['left', 'right', 'jump', 'dash', 'attack', 'up', 'down'];
+  for (let i = 0; i < 3000; i++) {
+    if (i % 7 === 0) for (const a of acts) (Math.random() < 0.3 ? input.press(a) : input.release(a));
+    step(w, input, 1);
+    for (let ty = Math.floor((p.y + 1) / T); ty <= Math.floor((p.y + p.h - 1) / T); ty++)
+      for (let tx = Math.floor((p.x + 1) / T); tx <= Math.floor((p.x + p.w - 1) / T); tx++)
+        assert(!lvl.isSolid(tx, ty), `inside wall at frame ${i} (${p.x.toFixed(1)},${p.y.toFixed(1)})`);
+  }
+});
+
+console.log('Combat & health');
+function withDrone(dx) {
+  const r = room(); settle(r.w, r.input);
+  const d = new LP.Drone(r.p.cx + dx, FLOOR, r.w); d.facing = 1; r.w.enemies.push(d);
+  return Object.assign(r, { d });
+}
+test('a strike hits once per swing (cuffs = 1 damage)', () => {
+  const { w, input, d } = withDrone(40);
+  input.press('attack'); step(w, input, 1);
+  assert(d.health.hp === 2, 'hp ' + d.health.hp);
+  step(w, input, 8); assert(d.health.hp === 2, 'multi-hit: hp ' + d.health.hp);
+});
+test('Energy Blade: more reach and damage', () => {
+  const { w, input, p, d } = withDrone(80);
+  input.press('attack'); step(w, input, 1);
+  assert(d.health.hp === 3, 'cuffs should not reach this far');
+  input.release('attack'); step(w, input, 30);
+  w.abilities.unlock('energy_blade'); d.health.reset(); d.x = p.cx + 80 - d.w / 2; d.fsm.change('recover');
+  input.press('attack'); step(w, input, 1);
+  assert(d.health.hp === 1, 'blade hp ' + d.health.hp);
+});
+test('downward strike on an enemy bounces the player (pogo)', () => {
+  const { w, input, p, d } = withDrone(0);
+  p.y = d.y - p.h - 20; p.vy = 0; p.onGround = false;
+  input.press('down'); input.press('attack'); step(w, input, 1);
+  assert(p.vy < -500, 'vy ' + p.vy); assert(p.animator.state === 'attack_down', 'anim ' + p.animator.state);
+});
+test('upward strike uses attack_up', () => {
+  const { w, input, p } = room(); settle(w, input);
+  input.press('up'); input.press('attack'); step(w, input, 1);
+  assert(p.animator.state === 'attack_up', p.animator.state);
+});
+test('charged attack needs the blade, then deals 5', () => {
+  const { w, input, p } = room(); settle(w, input);
+  input.press('attack'); step(w, input, 60); input.release('attack'); step(w, input, 1);
+  assert(!p.combat.attack || p.combat.attack.dir !== 'charged', 'charged without blade');
+  step(w, input, 30);
+  w.abilities.unlock('energy_blade');
+  input.press('attack'); step(w, input, 60);
+  const d = new LP.Drone(p.cx + 90, FLOOR, w); w.enemies.push(d); d.health = new LP.Health(10, 0);
+  input.release('attack'); step(w, input, 1);
+  assert(p.combat.attack && p.combat.attack.dir === 'charged', 'no charged attack');
+  assert(d.health.hp === 5, 'hp ' + d.health.hp);
+});
+test('getting hit: knockback, invincibility frames, dash dodges', () => {
+  const { w, input, p } = room(); settle(w, input);
+  assert(p.hurt(1, p.cx + 10), 'first hit'); assert(p.vx < 0 && p.vy < 0, 'no knockback');
+  assert(!p.hurt(1, p.cx), 'second hit should be ignored'); assert(p.health.hp === 4);
+  step(w, input, 80);
+  input.press('dash'); step(w, input, 1);
+  assert(!p.hurt(1, p.cx), 'hit during dash');
+});
+test('enemy telegraphs (anticipate >= 0.45s) before ramming', () => {
+  const { w, input, p } = room(); settle(w, input);
+  const d = new LP.Drone(p.cx + 150, FLOOR, w); d.facing = -1; w.enemies.push(d);
+  const seq = []; d.fsm.onChange = (n) => seq.push([n, w.time]);
+  p.health.invulnTime = 99;
+  step(w, input, 120);
+  const a = seq.findIndex((s) => s[0] === 'anticipate'), r = seq.findIndex((s) => s[0] === 'ram');
+  assert(a >= 0 && r === a + 1, 'sequence ' + seq.map((s) => s[0]).join(','));
+  assert(seq[r][1] - seq[a][1] >= 0.45, 'telegraph too short');
+});
+test('live wires: lose 1 HP and return to safe ground', () => {
+  const { w, input, p } = room(); settle(w, input);
+  const safe = { ...p.lastSafe };
+  p.x = 31 * T; p.y = 11 * T - p.h - 5; p.vy = 0;
+  step(w, input, 60);
+  assert(p.health.hp === 4, 'hp ' + p.health.hp);
+  assert(Math.abs(p.x - safe.x) < 1 && Math.abs(p.y - safe.y) < 1, 'not returned to safe spot');
+});
+test('death respawns at the start with full health', () => {
+  const { w, input, p } = room(); settle(w, input);
+  p.health.hp = 1; p.hurt(1, p.cx); assert(p.dead);
+  step(w, input, 130);
+  assert(!p.dead && p.health.hp === 5, 'not respawned');
+});
+
+console.log('Checkpoints & saving');
+test('resting at a med station heals, saves, and loads back', () => {
+  LP.SaveSystem.clear();
+  const { w, input, p } = room(); settle(w, input);
+  p.x = 6 * T + 4; p.health.hp = 2; step(w, input, 2);
+  input.press('up'); step(w, input, 1);
+  assert(p.health.hp === 5, 'not healed');
+  const s = LP.SaveSystem.load(); assert(s && s.checkpoint === 't1', 'not saved');
+  const w2 = new LP.World(ROOM, STORY, { save: s });
+  assert(Math.abs(w2.player.cx - (6 * T + T / 2)) < 1, 'did not start at checkpoint');
+});
+
+console.log('Animation system');
+test('every required player animation state has a clip', () => {
+  const need = ['idle', 'run', 'jump', 'fall', 'land', 'dash', 'wall_slide', 'wall_jump', 'attack', 'attack_up',
+    'attack_down', 'attack_charged', 'hurt', 'death', 'interact', 'ability'];
+  const clips = LP.AnimationLibrary.get('player').clips;
+  const missing = need.filter((n) => !clips[n]); assert(!missing.length, 'missing ' + missing);
+});
+test('missing clips fall back; re-registering swaps art live', () => {
+  const orig = LP.AnimationLibrary.get('drone');
+  LP.AnimationLibrary.register('drone', { clips: { idle: { frames: 1 }, attack: { frames: 2 } } });
+  const a = new LP.Animator('drone');
+  a.set('anticipate'); assert(a.clipName === 'idle', a.clipName);
+  a.set('attack'); assert(a.clipName === 'attack');
+  LP.AnimationLibrary.register('drone', orig);
+  a.update(0.01); assert(a.clipName === 'attack');
+  a.set('anticipate'); assert(a.clipName === 'anticipate', 'did not pick up swapped definition');
+});
+
+console.log('Prologue level, story & The Warden');
+function prologue() {
+  LP.SaveSystem.clear();
+  const w = new LP.World(LP.LEVELS.prologue, LP.STORY.prologue, {});
+  const input = new LP.Input();
+  return { w, input, p: w.player };
+}
+function finishDialogue(w, input) {
+  for (let i = 0; i < 400 && w.dialogue.active; i++) { input.press('confirm'); step(w, input, 1); input.release('confirm'); step(w, input, 1); }
+}
+test('opening scene: cell door opens after the wake-up dialogue', () => {
+  const { w, input } = prologue();
+  w.begin(); assert(w.dialogue.active, 'no wake dialogue');
+  assert(!w.level.doors.cell.open, 'door open too early');
+  finishDialogue(w, input);
+  assert(w.level.doors.cell.open && w.flags.has('cellOpen'), 'cell door still closed');
+});
+test('story scripts referenced by the level all exist', () => {
+  const sc = LP.STORY.prologue.scripts, lvl = LP.LEVELS.prologue;
+  const ids = [...lvl.triggers.map((t) => t.script), ...lvl.spawns.filter((s) => s.script).map((s) => s.script),
+    'wake', 'warden_intro', 'warden_defeated', 'blade', 'ending'];
+  const missing = ids.filter((i) => !sc[i]); assert(!missing.length, 'missing ' + missing);
+});
+test('conduit cannot be cut without the Energy Blade', () => {
+  const { w } = prologue();
+  assert(!w.conduit.takeHit(2, { blade: false }), 'cuffs cut it');
+  for (let i = 0; i < 3; i++) w.conduit.takeHit(2, { blade: true });
+  assert(w.level.doors.conduit.open, 'blade did not cut it');
+});
+test('Warden: fight locks arena, telegraphs every attack, phases, drops the Energy Blade', () => {
+  const { w, input, p } = prologue(); w.flags.add('trig:drones'); w.flags.add('trig:breach'); w.flags.add('trig:hold');
+  p.placeAt(100 * T, 20 * T); step(w, input, 2);
+  assert(w.fight && !w.level.doors.arenaL.open && !w.level.doors.arenaR.open, 'arena not locked');
+  finishDialogue(w, input);
+  const b = w.boss; assert(b.fsm.name === 'roar', 'boss state ' + b.fsm.name);
+  assert(!b.takeHit(1), 'should be invulnerable while roaring');
+  const seq = []; b.fsm.onChange = (n) => seq.push(n);
+  p.health.invulnTime = 999; p.health.invuln = 999;
+  step(w, input, 60 * 25, () => { p.health.invuln = 999; });
+  const needs = { charge: 'charge_tele', leap: 'slam_tele', volley: 'volley_tele' };
+  seq.forEach((s, i) => { if (needs[s]) assert(seq[i - 1] === needs[s], `${s} came after ${seq[i - 1]}`); });
+  assert(seq.includes('charge') && seq.includes('leap'), 'attacks used: ' + [...new Set(seq)]);
+  while (b.health.hp > 8) b.takeHit(1);
+  assert(b.phase === 2 && b.fsm.name === 'roar', 'no phase 2');
+  step(w, input, 120);
+  while (!b.health.dead) b.takeHit(1);
+  step(w, input, 60 * 3);
+  assert(w.dialogue.active, 'no defeat dialogue'); finishDialogue(w, input);
+  assert(w.flags.has('bossDefeated') && w.level.doors.arenaR.open && w.orb, 'no reward / doors closed');
+  p.x = w.orb.x; p.y = w.orb.y; step(w, input, 1);
+  assert(w.abilities.has('energy_blade'), 'blade not unlocked');
+  assert(LP.SaveSystem.load().abilities.includes('energy_blade'), 'blade not saved');
+});
+test('reaching the escape pod plays the ending and completes the prologue', () => {
+  const { w, input, p } = prologue(); let done = false; w.on('complete', () => { done = true; });
+  w.level.setDoor('conduit', true);
+  p.placeAt(152 * T + 16, 20 * T); step(w, input, 3);
+  finishDialogue(w, input);
+  assert(done && w.flags.has('complete'), 'not completed');
+});
+
+console.log(`\n${passed} passed, ${failed} failed\n`);
+process.exit(failed ? 1 : 0);
