@@ -36,7 +36,7 @@ LP.STORY.prologue = {
       { who: 'MERCY', text: 'Exposed power lines ahead. I recommend not touching them. I am not your warden.' },
     ],
     hold_c: [
-      { who: 'MERCY', text: 'Cargo Hold C. Restricted. If you must climb the bulkheads, kick off the walls.' },
+      { who: 'MERCY', text: 'Cargo Hold C. Restricted. Whatever the Directorate is shipping, it is in here.' },
     ],
     cargo: [
       { who: '071', text: 'A Directorate seal... and under it, a symbol I have never seen.' },

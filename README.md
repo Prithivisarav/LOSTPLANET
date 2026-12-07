@@ -99,6 +99,7 @@ src/
     save.js                    save / load (localStorage)
     audio.js                   sound manager (synth placeholders)
     effects.js                 particles, dash trails, strike arcs
+    tiles.js                   textured tiles + the ship's back wall
   entities/
     player.js                  player movement
     combat.js                  player combat
@@ -117,15 +118,20 @@ tests/run-tests.js             automated tests
 tools/slice_prisoner.py        rebuilds the prisoner sprite sheet from the source image
 tools/slice_bosses.py          rebuilds the six chapter-boss sprite sheets
 tools/slice_dogs.py            rebuilds the four robot-dog sprite sheets
+tools/slice_warden.py          rebuilds the Warden sprite sheet
+tools/find_panels.py           finds the pieces in a tileset showcase image
+tools/build_tiles.py           builds the ship wall/floor tile atlases
 ```
 
 ---
 
 ## 🎨 Adding Real Artwork
 
-**Prisoner 071 now uses real sprites** (`assets/sprites/prisoner.png`): idle, run, jump, fall, land, dash, wall slide, melee and hurt. **The prologue's security robots are robot dogs** (`assets/sprites/dogs/`): Basic, Scout and Guard variants, plus a heavy Hound for later. The Warden and the up/down strike poses still use placeholder shapes.
+**Prisoner 071 now uses real sprites** (`assets/sprites/prisoner.png`): idle, run, jump, fall, land, dash, wall slide, melee and hurt. **The prologue's security robots are robot dogs** (`assets/sprites/dogs/`): Basic, Scout and Guard variants, plus a heavy Hound for later. **The Warden has its own sprite sheet** (`assets/sprites/bosses/warden.png`): a rusted, electrified prison mech with 10 frames for every action. It rages (ANGRY) at the fight start and phase 2, crouches before its rush, raises its fists before the leap, and slams down with an electric wave that matches its floor shock waves. A flashing **!** appears before each attack. The up/down strike poses still reuse the side swing.
 
 **Chapter boss art is ready** (`assets/sprites/bosses/`): The Stalker, The Bone Crawler, The Void Wraith, The Abyss Worm, The Corrupted Knight and The Devourer. Each has idle, move, attack, hurt and death animations registered as `boss_<id>` in `assets/animations/bosses.anim.js` (cut from `assets/sprites/source/bosses-showcase.png` by `tools/slice_bosses.py`). They'll be wired up as each chapter's boss is built. The sheet was cut from the showcase image in `assets/sprites/source/` by `tools/slice_prisoner.py`.
+
+**The ship uses the wall and floor tilesets** (`assets/tiles/`). Wall panels form the ship's back wall, with themed signs at story spots: your cell **A-01**, the med stations' red cross, **MAINT.** and **R&D** at Cargo Hold C, and the red **SECTOR B-2** brig. The hull breach stays open to space. Floor pieces texture every floor, block and platform. Sign positions are set in `backdrop.decor` in `src/levels/prologue.js`, and the atlases are rebuilt with `tools/find_panels.py` + `tools/build_tiles.py`.
 
 Gameplay code never draws anything itself. It only reports a state such as `run`, `wall_slide` or `anticipate_charge`, so art can be swapped without touching gameplay.
 
@@ -151,7 +157,7 @@ The tests use [Node.js](https://nodejs.org/) and run the real game code without 
 node tests/run-tests.js
 ```
 
-There are 36 tests. They cover movement, collision, combat, health, enemy telegraphs, hazards, checkpoints and saving, custom controls, the animation system, the story flow and the full Warden fight.
+There are 39 tests. They cover movement, collision, combat, health, enemy telegraphs, hazards, checkpoints and saving, custom controls, the animation system, the story flow and the full Warden fight.
 
 ---
 

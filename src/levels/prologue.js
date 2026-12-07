@@ -23,10 +23,8 @@ LP.LEVELS.prologue = {
     ['#', 36, 22, 17, 2], ['^', 36, 21, 17, 1],
     ['#', 39, 18, 3, 1], ['#', 44, 16, 3, 1], ['#', 49, 18, 3, 1],
 
-    // 3. Cargo Hold C: hanging bulkhead + crate stack -> wall-jump shaft (x63-66)
+    // 3. Cargo Hold C (flat floor)
     ['#', 53, 20, 40, 4],
-    ['#', 61, 1, 2, 15],
-    ['#', 67, 8, 3, 12],
 
     // 4. Brig arena (gates at x92 and x123 are doors)
     ['#', 92, 1, 32, 6], ['#', 92, 7, 1, 7], ['#', 123, 7, 1, 7],
@@ -61,12 +59,25 @@ LP.LEVELS.prologue = {
     { id: 'hold', x: 59, script: 'hold_c' },
   ],
   arena: { x1: 92, x2: 123, triggerX: 96, camTop: 4, camBottom: 22 },
+  // Ship back wall (wall tileset). The hull breach (x36-52) is left open to space.
+  // decor = themed wall panels placed at story spots (tile x/y = panel's top-left).
+  backdrop: {
+    top: 1, bottom: 21, skip: [[36, 52]],
+    decor: [
+      { panel: 'a01', x: 1, y: 16 },        // your cell
+      { panel: 'med', x: 54, y: 16 },       // med station 1
+      { panel: 'maint', x: 71, y: 12 },     // cargo hold C
+      { panel: 'rnd', x: 78, y: 12 },
+      { panel: 'med', x: 86, y: 16 },       // med station 2
+      { panel: 'sector_b2', x: 105, y: 8 }, // the brig (Warden arena)
+      { panel: 'door', x: 144, y: 16 },     // escape pod bay
+    ],
+  },
   hints: [
     { x: 11, y: 13.2, text: '{left}  {right}  move      {jump}  jump (hold = higher)' },
     { x: 11, y: 14, text: '{attack}  strike      {up} or {down} + strike  aims      {dash}  dash' },
     { x: 36.5, y: 14, text: 'Live wires below. Jump across the debris.' },
     { x: 53.5, y: 14, text: '{up} / {interact} at a med station: heal + save' },
-    { x: 63.2, y: 17.3, text: 'Jump at a wall, jump again' },
     { x: 125, y: 13.3, text: 'Fused conduit ahead. Only an energy blade can cut it.' },
   ],
 };

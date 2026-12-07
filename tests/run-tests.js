@@ -266,6 +266,45 @@ test('prologue robots use the robot-dog sprites, one variant each', () => {
   for (const st of ['move', 'anticipate', 'attack', 'recover', 'hurt', 'death']) { a.set(st); assert(a.clipName === st, st); }
 });
 
+test('The Warden uses its own mech sprite sheet for every AI state', () => {
+  const def = LP.AnimationLibrary.get('warden');
+  assert(def.sheet.endsWith('bosses/warden.png') && !def.facesLeft, 'not using the Warden sheet');
+  const buf = fs.readFileSync(path.join(root, def.sheet)), W = buf.readUInt32BE(16), H = buf.readUInt32BE(20);
+  assert(W === def.frameWidth * 10 && H === def.frameHeight * 10, 'sheet is ' + W + 'x' + H);
+  const states = ['dormant', 'roar', 'move', 'anticipate_charge', 'charge', 'stunned', 'anticipate_slam', 'leap', 'slam',
+    'anticipate_volley', 'volley', 'death'];
+  const a = new LP.Animator('warden');
+  for (const st of states) {
+    a.set(st); const c = def.clips[a.clipName];
+    assert(a.clipName === st && c.row != null, st + ' has no sprite clip');
+    assert(((c.col || 0) + c.frames) <= 10 && c.row < 10, st + ' outside the 10x10 sheet');
+  }
+});
+
+test('every animation overlay can draw on the very first frame (before any state is set)', () => {
+  const noop = () => {}, ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : noop), set: (t, k, v) => { t[k] = v; return true; } });
+  const e = { x: 0, y: 0, w: 40, h: 40, facing: -1, phase: 2, combat: { chargeRatio: 1 } };
+  for (const id in LP.AnimationLibrary.defs) {
+    const def = LP.AnimationLibrary.defs[id];
+    if (def.overlay) def.overlay(ctx, e, new LP.Animator(id));
+  }
+});
+
+test('ship tiles: atlas rectangles fit their images and the back wall covers the level', () => {
+  for (const key of ['walls', 'floor']) {
+    const a = LP.SHIP_TILES[key], buf = fs.readFileSync(path.join(root, a.src)), W = buf.readUInt32BE(16), H = buf.readUInt32BE(20);
+    for (const [n, r] of Object.entries(a.pieces)) assert(r.x + r.w <= W && r.y + r.h <= H, key + '.' + n + ' outside atlas');
+  }
+  const lvl = new LP.Level(LP.LEVELS.prologue), tr = new LP.TileRenderer(lvl), P = LP.SHIP_TILES.walls.pieces;
+  for (const d of lvl.data.backdrop.decor) assert(P[d.panel] && P[d.panel].kind === 'themed', 'unknown panel ' + d.panel);
+  const generic = tr.backdrop.filter((p) => P[p.name].kind !== 'themed'), bands = new Set(generic.map((p) => p.y));
+  for (const y of bands) {
+    const row = generic.filter((p) => p.y === y).reduce((m, p) => Math.max(m, p.x + P[p.name].w), 0);
+    assert(row >= lvl.pixelW, 'band at y=' + y + ' stops at ' + row);
+  }
+  assert(!tr.ready, 'no images in node: game must fall back to flat colours');
+});
+
 console.log('Prologue level, story & The Warden');
 function prologue() {
   LP.SaveSystem.clear();

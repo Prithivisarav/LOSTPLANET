@@ -1,22 +1,42 @@
-// THE WARDEN animation set. Telegraph states (anticipate_*) are deliberately loud:
-// crouch/rear-up + flashing visor so the player can read every attack.
+// THE WARDEN animation set — rusted electrified prison mech (assets/sprites/bosses/warden.png,
+// cut from assets/sprites/source/warden-showcase.png by tools/slice_warden.py). 10 frames per row:
+//   0 idle  1 advance  2 run  3 charge  4 shock slam  5 overhead smash  6 sweep strike
+//   7 electrified burst  8 die  9 angry (phase 2 / enrage)
+// Drawn at 1.25x so it fills the Warden's 80x84 body. Telegraph states (anticipate_*) also
+// flash a "!" (see overlay). If the sheet fails to load, the code-drawn placeholder is used.
 LP.AnimationLibrary.register('warden', {
-  // sheet: 'assets/sprites/warden.png', frameWidth: 128, frameHeight: 112, anchor: { x: 64, y: 112 },
+  sheet: 'assets/sprites/bosses/warden.png', frameWidth: 162, frameHeight: 92,
+  anchor: { x: 81, y: 92 }, scale: 1.25,
   clips: {
-    dormant: { frames: 1, fps: 1, loop: true },
-    idle: { frames: 4, fps: 6, loop: true },
-    move: { frames: 6, fps: 8, loop: true },
-    roar: { frames: 4, fps: 8, loop: true },
-    anticipate_charge: { frames: 3, fps: 8 },
-    charge: { frames: 4, fps: 14, loop: true },
-    stunned: { frames: 4, fps: 6, loop: true },
-    anticipate_slam: { frames: 3, fps: 8 },
-    leap: { frames: 2, fps: 8 },
-    slam: { frames: 4, fps: 10 },
-    anticipate_volley: { frames: 3, fps: 8 },
-    volley: { frames: 3, fps: 10 },
-    death: { frames: 8, fps: 4 },
+    dormant: { row: 0, frames: 1, fps: 1, loop: true },
+    idle: { row: 0, frames: 10, fps: 8, loop: true },
+    move: { row: 1, frames: 10, fps: 10, loop: true },              // advance (slow walk)
+    roar: { row: 9, frames: 10, fps: 7 },                           // angry: fight start + phase 2
+    anticipate_charge: { row: 3, col: 0, frames: 4, fps: 6 },       // dash prep
+    charge: { row: 3, col: 5, frames: 5, fps: 12, loop: true },     // rush
+    stunned: { row: 5, col: 7, frames: 3, fps: 3, loop: true },     // hunched after smashing the wall
+    anticipate_slam: { row: 5, col: 0, frames: 4, fps: 7 },         // raise fists
+    leap: { row: 5, col: 4, frames: 2, fps: 6 },
+    slam: { row: 4, col: 5, frames: 5, fps: 9 },                    // shock slam: electric wave
+    anticipate_volley: { row: 7, col: 0, frames: 5, fps: 8 },       // charging up
+    volley: { row: 7, col: 5, frames: 5, fps: 8 },                  // electrified burst
+    death: { row: 8, frames: 10, fps: 5 },
+    hurt: { row: 0, frames: 1, fps: 1 },
+    // Not used by the prologue fight yet (shown in the Sprite Gallery):
+    run: { row: 2, frames: 10, fps: 12, loop: true },
+    sweep_strike: { row: 6, frames: 10, fps: 10 },
   },
+
+  // Warning "!" over the Warden before every attack (red for melee, yellow for the bolt volley).
+  overlay(ctx, e, a) {
+    const s = a.clipName || '', t = a.time;   // clipName is null before the first update
+    if (s.startsWith('anticipate') && Math.floor(t * 12) % 2 === 0) {
+      ctx.fillStyle = s === 'anticipate_volley' ? '#ffd36b' : '#ff2b2b';
+      ctx.font = 'bold 30px monospace'; ctx.textAlign = 'center';
+      ctx.fillText('!', 0, -110);
+    }
+  },
+
   placeholder(ctx, e, a) {
     const s = a.clipName, t = a.time, p = a.progress, W = e.w, H = e.h;
     const blink = Math.floor(t * 14) % 2 === 0;

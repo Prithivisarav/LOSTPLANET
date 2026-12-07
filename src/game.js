@@ -8,7 +8,7 @@
     ...Object.keys(LP.DOG_ART || {}).map((v) => ({
       def: 'dog_' + v, name: LP.DOG_ART[v].name, note: v === 'hound' ? 'Robot dog · not used yet' : 'Prologue security robot', w: 40, h: 28,
     })),
-    { def: 'warden', name: 'The Warden', note: 'Prologue boss · placeholder art', w: 80, h: 84 },
+    { def: 'warden', name: 'The Warden', note: 'Prologue boss · rusted electrified mech', w: 80, h: 84 },
     ...Object.keys(LP.BOSS_ART || {}).map((id) => ({
       def: 'boss_' + id, name: LP.BOSS_ART[id].name, note: 'Chapter boss · coming in a later chapter', w: 40, h: 40,
     })),
@@ -49,6 +49,7 @@
       w.on('bossPhase', () => w.bark('phase2'));
       w.on('launch', () => { this.launchT = 0; });
       w.on('complete', () => { this.screen = 'ending'; this.screenT = 0; });
+      this.tiles = new LP.TileRenderer(w.level);
       this.camera.lock = null; this.camera.snap(w.player, w.level);
       this.hud = new LP.HUD();
       this.hud.showBanner(w.level.name, w.level.subtitle);
@@ -207,6 +208,7 @@
       const w = this.world, lvl = w.level, cam = this.camera;
       this.drawBackground(ctx, cam);
       ctx.save(); cam.apply(ctx);
+      if (this.tiles) this.tiles.drawBackdrop(ctx, cam);
       this.drawTiles(ctx, lvl, cam);
       this.drawProps(ctx, w);
       for (const e of w.enemies) if (!e.gone) e.animator.draw(ctx, e);
@@ -238,11 +240,12 @@
     }
 
     drawTiles(ctx, lvl, cam) {
-      const T = lvl.tile, th = lvl.theme;
+      const T = lvl.tile, th = lvl.theme, useArt = !!(this.tiles && this.tiles.ready);
       const x0 = Math.max(0, Math.floor(cam.x / T) - 1), x1 = Math.min(lvl.w - 1, Math.floor((cam.x + W) / T) + 1);
       const y0 = Math.max(0, Math.floor(cam.y / T) - 1), y1 = Math.min(lvl.h - 1, Math.floor((cam.y + H) / T) + 1);
       for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
         const c = lvl.get(tx, ty), px = tx * T, py = ty * T;
+        if (useArt && this.tiles.drawTile(ctx, tx, ty, c)) continue;   // textured tiles
         if (c === '#' || c === 'S') {
           ctx.fillStyle = c === 'S' ? th.smooth : th.tile; ctx.fillRect(px, py, T, T);
           ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(px, py + T - 2, T, 2); ctx.fillRect(px + T - 2, py, 2, T);
@@ -400,7 +403,7 @@
       ctx.strokeStyle = '#2f3a4c'; ctx.strokeRect(sx, sy, sw, sh);
       ctx.fillStyle = '#2a3140'; ctx.fillRect(sx, floorY, sw, 2);
       const img = def._image, hasArt = !!(img && img.complete && img.naturalWidth && def.clips[a.clipName].row != null);
-      const vw = hasArt ? def.frameWidth : entry.w * 2, vh = hasArt ? def.frameHeight : entry.h * 1.6;
+      const vw = hasArt ? def.frameWidth * (def.scale || 1) : entry.w * 2, vh = hasArt ? def.frameHeight * (def.scale || 1) : entry.h * 1.6;
       let s = Math.min((sw - 40) / vw, (sh - 60) / vh, 5);
       if (s >= 1) s = Math.floor(s);
       const e = {

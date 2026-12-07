@@ -91,12 +91,13 @@
       if ((e.facing || 1) < 0) ctx.scale(-1, 1);
       const img = clip._image || def._image;
       if (img && img.complete && img.naturalWidth && clip.row != null) {
-        const fw = def.frameWidth, fh = def.frameHeight;
+        const fw = def.frameWidth, fh = def.frameHeight, sc = def.scale || 1;
         const ax = def.anchor ? def.anchor.x : fw / 2, ay = def.anchor ? def.anchor.y : fh;
         ctx.save();
-        if (clip.flip) ctx.scale(-1, 1);            // art drawn facing the other way
+        // Art is assumed to face right. def.facesLeft = whole sheet faces left; clip.flip = this clip does.
+        if (!!clip.flip !== !!def.facesLeft) ctx.scale(-1, 1);
         if (e.flash > 0) ctx.filter = 'brightness(3)';
-        ctx.drawImage(img, ((clip.col || 0) + this.frame) * fw, clip.row * fh, fw, fh, -ax, -ay, fw, fh);
+        ctx.drawImage(img, ((clip.col || 0) + this.frame) * fw, clip.row * fh, fw, fh, -ax * sc, -ay * sc, fw * sc, fh * sc);
         ctx.restore();
       } else if (def.placeholder) {
         def.placeholder(ctx, e, this);
