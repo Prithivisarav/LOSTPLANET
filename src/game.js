@@ -367,6 +367,7 @@
         if (selRow) { ctx.fillStyle = 'rgba(126,240,255,0.08)'; ctx.fillRect(x0 - 20, y, 620, rowH - 4); }
         ctx.textAlign = 'left'; ctx.font = '16px monospace'; ctx.fillStyle = selRow ? '#f3e7d8' : '#c9d3e0';
         ctx.fillText(label, x0, y + 19);
+        if (action === 'attack') { ctx.fillStyle = '#8a97ab'; ctx.font = '13px monospace'; ctx.fillText('+ L-click', x0 + 300 + 2 * (colW + 20) - 6, y + 19); ctx.font = '16px monospace'; }
         for (let s = 0; s < LP.Input.SLOTS; s++) {
           const bx = x0 + 300 + s * (colW + 20), active = selRow && c.slot === s;
           ctx.strokeStyle = active ? '#7ef0ff' : '#2f3a4c'; ctx.lineWidth = active ? 2 : 1;

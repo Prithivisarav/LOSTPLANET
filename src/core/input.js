@@ -25,6 +25,8 @@
     ['pause', 'Pause'], ['mute', 'Mute'],
   ];
   const SLOTS = 2;
+  // Mouse buttons (not remappable): 0 = left button.
+  const MOUSE = { 0: 'attack' };
 
   const NAMES = {
     ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Space: 'Space', Enter: 'Enter',
@@ -117,10 +119,27 @@
         this.raw[e.code] = true;
         const a = this.codeMap[e.code];
         if (a || e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'Tab') e.preventDefault();
-        if (a && !e.repeat) this.press(a);
+        if (a && !e.repeat) this.hold(e.code, a);
       });
-      target.addEventListener('keyup', (e) => { const a = this.codeMap[e.code]; if (a) this.release(a); });
+      target.addEventListener('keyup', (e) => { const a = this.codeMap[e.code]; if (a) this.letGo(e.code, a); });
+      // Mouse: left button = Strike (click to strike, hold to overcharge). Works in menus and dialogue too.
+      target.addEventListener('mousedown', (e) => {
+        const a = MOUSE[e.button];
+        if (!a || this.capture) return;
+        e.preventDefault();
+        this.hold('Mouse' + e.button, a);
+      });
+      target.addEventListener('mouseup', (e) => { const a = MOUSE[e.button]; if (a) this.letGo('Mouse' + e.button, a); });
       target.addEventListener('blur', () => this.reset());
+    }
+
+    // An action stays held while ANY of its keys/buttons is held, so releasing the mouse
+    // doesn't cancel a strike key that is still down (and the other way round).
+    hold(code, a) { this.held.add(code); this.press(a); }
+    letGo(code, a) {
+      this.held.delete(code);
+      for (const c of this.held) if ((this.codeMap[c] || MOUSE[c.replace('Mouse', '')]) === a) return;
+      this.release(a);
     }
 
     // press/release are also driven directly by the tests.
@@ -132,12 +151,13 @@
     rawPressed(code) { return !!this.raw[code]; }
     consume(a) { delete this.pressed[a]; }
     endFrame() { this.pressed = {}; this.released = {}; this.raw = {}; }
-    reset() { this.down = {}; this.pressed = {}; this.released = {}; this.raw = {}; }
+    reset() { this.down = {}; this.pressed = {}; this.released = {}; this.raw = {}; this.held = new Set(); }
   }
 
   Input.DEFAULT_BINDINGS = DEFAULT_BINDINGS;
   Input.REBINDABLE = REBINDABLE;
   Input.SLOTS = SLOTS;
   Input.keyName = keyName;
+  Input.MOUSE = MOUSE;
   LP.Input = Input;
 })();

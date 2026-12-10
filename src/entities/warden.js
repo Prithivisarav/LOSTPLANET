@@ -7,10 +7,12 @@
 (function () {
   const { approach, sign, clamp } = LP.util;
   const B = LP.WARDEN_TUNING = {
-    HP: 16, W: 80, H: 84, GRAVITY: 2000, CONTACT: 1,
-    WALK: [100, 140], IDLE: [1.0, 0.65],
-    CHARGE_TELE: [0.75, 0.55], CHARGE_QUICK_TELE: 0.4, CHARGE_SPEED: [580, 720], STUN: [1.2, 0.9],
-    SLAM_TELE: [0.6, 0.45], LEAP_TIME: 0.8, SLAM_RECOVER: [0.75, 0.55], WAVE_SPEED: [340, 420],
+    // Tuned easier: 12 HP (phase 2 at 6), slower rush and shock waves, longer rests and stuns,
+    // and a short, low hop instead of a big leap (LEAP_TIME 0.5 -> about 60 px high).
+    HP: 12, W: 80, H: 84, GRAVITY: 2000, CONTACT: 1,
+    WALK: [90, 120], IDLE: [1.3, 0.9],
+    CHARGE_TELE: [0.85, 0.65], CHARGE_QUICK_TELE: 0.5, CHARGE_SPEED: [500, 600], STUN: [1.7, 1.3],
+    SLAM_TELE: [0.7, 0.55], LEAP_TIME: 0.5, SLAM_RECOVER: [0.9, 0.7], WAVE_SPEED: [280, 340],
     VOLLEY_TELE: 0.65, VOLLEY_RECOVER: 0.7, ROAR: 1.5,
   };
   const ANIM = {
@@ -132,7 +134,7 @@
       const d = Math.abs(this.world.player.cx - this.cx);
       const opts = ['charge_tele', 'slam_tele'];
       if (this.phase === 2) opts.push('volley_tele');
-      let weights = opts.map((o) => (o === 'charge_tele' ? (d > 260 ? 3 : 1) : o === 'slam_tele' ? (d < 260 ? 3 : 1.5) : 2));
+      let weights = opts.map((o) => (o === 'charge_tele' ? (d > 260 ? 3 : 1) : o === 'slam_tele' ? (d < 260 ? 1.5 : 0.75) : 2));
       // Never the same attack three times in a row.
       if (this.history.length === 2 && this.history[0] === this.history[1]) {
         weights = weights.map((w, i) => (opts[i] === this.history[0] ? 0 : w));

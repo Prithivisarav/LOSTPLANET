@@ -41,9 +41,9 @@ Between you and the escape pods stands the brig's enforcer: **The Warden**.
 |---|---|
 | Move | `←` `→` or `A` `D` |
 | Jump (hold for higher) | `Z` or `Space` |
-| Strike | `X` or `J` |
+| Strike | `X` or `J`, or **left-click** |
 | Aim strike up / down | Hold `↑` / `↓` while striking (down in mid-air bounces off enemies) |
-| Overcharged slash | Hold strike, then release (needs the Energy Blade) |
+| Overcharged slash | Hold strike (key or left mouse button), then release (needs the Energy Blade) |
 | Dash (brief invincibility) | `C` or `Shift` |
 | Rest / read / interact | `↑` or `E` |
 | Advance dialogue | `Z`, `X`, `E` or `Enter` |
@@ -157,7 +157,7 @@ The tests use [Node.js](https://nodejs.org/) and run the real game code without 
 node tests/run-tests.js
 ```
 
-There are 39 tests. They cover movement, collision, combat, health, enemy telegraphs, hazards, checkpoints and saving, custom controls, the animation system, the story flow and the full Warden fight.
+There are 41 tests. They cover movement, collision, combat, health, enemy telegraphs, hazards, checkpoints and saving, custom controls, the animation system, the story flow and the full Warden fight.
 
 ---
 

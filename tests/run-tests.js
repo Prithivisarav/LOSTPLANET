@@ -347,7 +347,7 @@ test('Warden: fight locks arena, telegraphs every attack, phases, drops the Ener
   const needs = { charge: 'charge_tele', leap: 'slam_tele', volley: 'volley_tele' };
   seq.forEach((s, i) => { if (needs[s]) assert(seq[i - 1] === needs[s], `${s} came after ${seq[i - 1]}`); });
   assert(seq.includes('charge') && seq.includes('leap'), 'attacks used: ' + [...new Set(seq)]);
-  while (b.health.hp > 8) b.takeHit(1);
+  while (b.health.hp > b.health.max / 2) b.takeHit(1);
   assert(b.phase === 2 && b.fsm.name === 'roar', 'no phase 2');
   step(w, input, 120);
   while (!b.health.dead) b.takeHit(1);
@@ -413,6 +413,30 @@ test('the next key press can be captured for remapping', () => {
   input.captureNext((c) => { got = c; });
   kb.down('KeyG');
   assert(got === 'KeyG' && !input.isDown('jump'), 'capture failed');
+});
+test('mouse: left click strikes, holding it charges, other buttons do nothing', () => {
+  const input = new LP.Input(); input.resetBindings();
+  const h = {}; input.attach({ addEventListener: (e, f) => { h[e] = f; } });
+  const ev = (button) => ({ button, preventDefault() {} });
+  h.mousedown(ev(0)); assert(input.wasPressed('attack') && input.isDown('attack'), 'left click did not strike');
+  h.mouseup(ev(0)); assert(!input.isDown('attack'), 'attack stuck after release');
+  input.endFrame(); h.mousedown(ev(2)); h.mousedown(ev(1)); assert(!input.isDown('attack'), 'right/middle click struck');
+  // Holding the strike key and the mouse: releasing one keeps the strike held.
+  h.keydown({ code: 'KeyX', repeat: false, preventDefault() {} }); h.mousedown(ev(0)); h.mouseup(ev(0));
+  assert(input.isDown('attack'), 'mouse release cancelled the held X key');
+  h.keyup({ code: 'KeyX', preventDefault() {} }); assert(!input.isDown('attack'), 'attack stuck');
+});
+test('mouse strike works in the game: click hits a robot dog, hold-and-release overcharges', () => {
+  const { w, input, p } = room(); settle(w, input);
+  const h = {}; input.attach({ addEventListener: (e, f) => { h[e] = f; } });
+  const d = new LP.Drone(p.cx + 40, FLOOR, w); d.facing = 1; w.enemies.push(d);
+  h.mousedown({ button: 0, preventDefault() {} }); step(w, input, 1);
+  assert(d.health.hp === 2, 'click did not hit: hp ' + d.health.hp);
+  h.mouseup({ button: 0, preventDefault() {} }); step(w, input, 30);
+  w.abilities.unlock('energy_blade');
+  h.mousedown({ button: 0, preventDefault() {} }); step(w, input, 60);
+  h.mouseup({ button: 0, preventDefault() {} }); step(w, input, 1);
+  assert(p.combat.attack && p.combat.attack.dir === 'charged', 'holding the mouse did not overcharge');
 });
 test('on-screen hints show the current keys', () => {
   const input = new LP.Input(); input.resetBindings();
