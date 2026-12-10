@@ -8,10 +8,23 @@
     html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
     body { display: flex; align-items: center; justify-content: center; }
     canvas { width: min(100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9; background: #05070d; }
+    #destroy-badge { position: fixed; right: 12px; bottom: 12px; opacity: 0.75; line-height: 0; z-index: 10; }
+    #destroy-badge:hover { opacity: 1; }
   </style>
 </head>
 <body>
   <canvas id="game" width="960" height="540"></canvas>
+
+  <a id="destroy-badge" href="https://destroy.spritefusion.com/?from=badge&url=YOUR_WEBSITE_URL" target="_blank">
+    <img src="https://destroy.spritefusion.com/badge.svg" alt="Destroy this website" width="180" height="40" />
+  </a>
+  <script>
+    // Fill in YOUR_WEBSITE_URL: this page's address when the game is online, otherwise the GitHub repo.
+    (function () {
+      var site = /^https?:/.test(location.protocol) ? location.origin + location.pathname : 'https://github.com/Prithivisarav/LOSTPLANET';
+      document.getElementById('destroy-badge').href = 'https://destroy.spritefusion.com/?from=badge&url=' + encodeURIComponent(site);
+    })();
+  </script>
 
   <!-- core systems -->
   <script src="src/core/namespace.js"></script>

@@ -126,6 +126,7 @@
       target.addEventListener('mousedown', (e) => {
         const a = MOUSE[e.button];
         if (!a || this.capture) return;
+        if (e.target && e.target.closest && e.target.closest('a')) return;   // clicking a link (badge) isn't a strike
         e.preventDefault();
         this.hold('Mouse' + e.button, a);
       });

@@ -1,5 +1,9 @@
 # THE LOST PLANET
 
+<a href="https://destroy.spritefusion.com/?from=badge&url=https%3A%2F%2Fgithub.com%2FPrithivisarav%2FLOSTPLANET" target="_blank">
+  <img src="https://destroy.spritefusion.com/badge.svg" alt="Destroy this website" width="180" height="40" />
+</a>
+
 A 2D action-adventure Metroidvania about a death-row prisoner, a government that lies, and a planet that has been erased from every map.
 
 > **Current build: Prologue — Prisoner 071**
